@@ -797,8 +797,7 @@ ggbarplot_core <- function(data, x, y,
   legend.var <- intersect(unique(c(color, fill, group)), colnames(data_sum))
   # order.vars is the full set of discrete columns ggplot2 groups the bars by
   # (#404). It is supplied only when an `alpha` column has split the summary
-  # finer than the legend variable, and it then replaces the legend-only sort
-  # key; without it every step below is exactly the released path.
+  # finer than the legend variable, and it then replaces the legend-only sort key.
   order.vars <- intersect(order.vars, colnames(data_sum))
   if (length(legend.var) == 0 && length(order.vars) == 0) return(NULL)
   legend.var <- if (length(legend.var)) legend.var[1] else NULL
@@ -820,32 +819,11 @@ ggbarplot_core <- function(data, x, y,
   ds$.ymin. <- if (limit %in% c("both", "lower")) yc - err.val else yc
   ds$.ymax. <- if (limit %in% c("both", "upper")) yc + err.val else yc
 
-  # Actual dodged bar centres from the built plot. Faceting is applied later (by
-  # .plotter), so build against a temporarily-faceted copy: dodge2 positions
-  # depend on which groups are present *within each panel*.
-  #
-  # The probe must be faceted the way the FINAL plot will be. With a free x
-  # scale a panel that is missing an x level renumbers its remaining levels, so
-  # a fixed-scale probe reads centres the drawn panel never uses; with two
-  # facet variables facet() uses facet_grid(), not facet_wrap(). Released calls
-  # keep the original fixed facet_wrap() probe (its imperfection there is
-  # pre-existing behaviour, not something to change under this fix), so the
-  # accurate probe is used only on the alpha path.
+  # Faceting is applied later by .plotter. Build with the same facet layout and
+  # scales so a panel with free x scales uses its own coordinates (#784).
   build.p <- p
   if (!is.null(facet.by)) {
-    build.p <- if (length(order.vars) && length(facet.by) == 2) {
-      p + ggplot2::facet_grid(
-        stats::as.formula(paste(glue::backtick(facet.by), collapse = " ~ ")),
-        scales = facet.scales
-      )
-    } else if (length(order.vars)) {
-      p + ggplot2::facet_wrap(
-        stats::as.formula(paste0("~", glue::backtick(facet.by))),
-        scales = facet.scales
-      )
-    } else {
-      p + ggplot2::facet_wrap(facet.by)
-    }
+    build.p <- facet(p, facet.by = facet.by, scales = facet.scales)
   }
   built <- ggplot2::ggplot_build(build.p)
   bar.layer <- which(vapply(p$layers, function(l) inherits(l$geom, "GeomBar"), logical(1)))
