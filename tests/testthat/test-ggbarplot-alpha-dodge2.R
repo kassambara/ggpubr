@@ -256,34 +256,32 @@ test_that("dodge2 with alpha aligns with two facet variables, which use facet_gr
   }
 })
 
-test_that("no-regression: a faceted dodge2 WITHOUT alpha keeps its released layout (#404)", {
-  # The probe is only made facet-accurate on the alpha path. Without alpha this
-  # call keeps exactly the positions it has always had, including under a free
-  # x scale where the released probe is known to be imperfect - changing that is
-  # a separate, pre-existing issue and not this fix's to make.
+test_that("faceted dodge2 aligns error bars without an alpha mapping (#784)", {
   d <- .mk_facet()
-  # Measured on master (857f0b0) and pinned, so a future change is noticed.
-  # Under a free x scale panel q renumbers its bars to 0.825..2.175 while the
-  # released probe still reads the fixed-scale centres 1.825..3.175 - all four
-  # of that panel's error bars are off their bars. That is a PRE-EXISTING defect
-  # of the no-alpha path, unchanged here and deliberately left for its own fix.
-  expected <- list(
-    fixed = list(
-      bar = c(0.825, 1.175, 1.825, 2.175, 2.825, 3.175, 1.825, 2.175, 2.825, 3.175),
-      err = c(0.825, 1.175, 1.825, 2.175, 2.825, 3.175, 1.825, 2.175, 2.825, 3.175)
-    ),
-    free_x = list(
-      bar = c(0.825, 1.175, 1.825, 2.175, 2.825, 3.175, 0.825, 1.175, 1.825, 2.175),
-      err = c(0.825, 1.175, 1.825, 2.175, 2.825, 3.175, 1.825, 2.175, 2.825, 3.175)
-    )
-  )
-  for (sc in names(expected)) {
+  fixed.x <- c(0.825, 1.175, 1.825, 2.175, 2.825, 3.175, 1.825, 2.175, 2.825, 3.175)
+  free.x <- c(0.825, 1.175, 1.825, 2.175, 2.825, 3.175, 0.825, 1.175, 1.825, 2.175)
+  for (sc in c("fixed", "free_y", "free_x", "free")) {
     p <- ggbarplot(d, "g", "v", fill = "f", add = "mean_se",
                    position = position_dodge2(), facet.by = "blk", scales = sc)
     b <- suppressWarnings(ggplot2::ggplot_build(p))
-    bd <- .layer(p, b, "GeomBar"); ed <- .layer(p, b, "GeomErrorbar")
-    expect_equal(round(as.numeric(bd$x), 4), expected[[sc]]$bar, info = sc)
-    expect_equal(round(as.numeric(ed$x), 4), expected[[sc]]$err, info = sc)
+    bd <- .layer(p, b, "GeomBar")
+    ed <- .layer(p, b, "GeomErrorbar")
+    expected.x <- if (sc %in% c("free_x", "free")) free.x else fixed.x
+    expect_equal(round(as.numeric(bd$x), 4), expected.x, info = sc)
+    expect_equal(round(as.numeric(ed$x), 4), expected.x, info = sc)
+    expect_equal(ed$PANEL, bd$PANEL, info = sc)
+    expect_equal((ed$ymin + ed$ymax) / 2, as.numeric(bd$y), info = sc)
+  }
+})
+
+test_that("dodge2 without alpha aligns error bars in a facet grid (#784)", {
+  d <- .mk_facet()
+  for (sc in c("fixed", "free_x")) {
+    p <- ggbarplot(d, "g", "v", fill = "f", add = "mean_se",
+                   position = position_dodge2(), facet.by = c("a", "blk"), scales = sc)
+    paired <- .pairing(p)
+    expect_equal(sort(paired$bar), seq_len(paired$n.bars), info = sc)
+    expect_equal((paired$ymin + paired$ymax) / 2, paired$bar.y, info = sc)
   }
 })
 

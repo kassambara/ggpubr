@@ -234,6 +234,10 @@
   Previously `comparisons` was silently dropped and the plot was drawn without
   them (#759).
 
+- `ggbarplot()` now aligns `position_dodge2()` error bars with their bars in
+  facets with free x scales. Error intervals use the positions of the bars in
+  each panel when some x levels are absent (#784).
+
 - `ggbarplot()` now keeps each error bar on its own bar when a variable is mapped
   to `alpha` and the bars are dodged, under both `position_dodge()` and
   `position_dodge2()`. Thanks to @zuooonz (#404). The error layer dodged by a
