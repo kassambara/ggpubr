@@ -335,9 +335,55 @@ stat_compare_means <- function(mapping = NULL, data = NULL,
 }
 
 
+# ggplot2 removes the rows with a missing y before a stat computes anything. A
+# paired test that pairs by row order would then pair the wrong subjects. So
+# number the rows of each group while they are all still there (in setup_data),
+# and put the removed rows back, with a missing y, for the test.
+.number_rows <- function(data) {
+  if (all(is.finite(data$y))) {
+    return(data)
+  }
+  cell <- paste(data$PANEL, data$x, data$group)
+  rows <- seq_len(nrow(data))
+  data$.row <- stats::ave(rows, cell, FUN = seq_along)
+  data$.n.rows <- stats::ave(rows, cell, FUN = length)
+  data$.first.row <- stats::ave(rows, cell, FUN = min)
+  data
+}
+
+.restore_missing_rows <- function(data) {
+  if (!(".row" %in% names(data))) {
+    return(data)
+  }
+  # The groups keep the order in which they appear in the original data, as it
+  # can decide which one comes first in the test.
+  data <- data[order(data$.first.row, data$.row), ]
+  cell <- paste(data$x, data$group)
+  first <- which(!duplicated(cell))
+  n.rows <- data$.n.rows[first]
+  all.cells <- rep(seq_along(first), n.rows)
+  all.rows <- sequence(n.rows)
+  index <- match(
+    paste(all.cells, all.rows),
+    paste(match(cell, cell[first]), data$.row)
+  )
+  removed <- is.na(index)
+  index[removed] <- first[all.cells[removed]]
+  data <- data[index, ]
+  data$y[removed] <- NA
+  rownames(data) <- NULL
+  data
+}
+
 StatCompareMeans <- ggproto("StatCompareMeans", Stat,
   required_aes = c("x", "y"),
   default_aes = aes(hjust = after_stat(hjust), vjust = after_stat(vjust)),
+  setup_data = function(data, params) {
+    if (isTRUE(params$paired) && !("id" %in% names(data))) {
+      data <- .number_rows(data)
+    }
+    data
+  },
   compute_panel = function(data, scales, method, method.args,
                            paired, ref.group, symnum.args,
                            p.format.style, p.digits,
@@ -377,7 +423,7 @@ StatCompareMeans <- ggproto("StatCompareMeans", Stat,
 
     method.args <- method.args %>%
       .add_item(
-        data = data, method = method,
+        data = .restore_missing_rows(data), method = method,
         paired = paired, ref.group = ref.group,
         symnum.args = symnum.args,
         p.format.style = p.format.style, p.digits = p.digits,

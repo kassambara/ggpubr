@@ -184,6 +184,14 @@
 
 ### Changes to default output
 
+- `stat_compare_means(paired = TRUE)` and `geom_pwc()` with a paired test now
+  pair the right rows when the data contain missing values, or values outside
+  the axis limits. ggplot2 removes these before the test runs, so the remaining
+  observations were paired by position and the p-value on the plot could be
+  wrong, or absent when the groups did not lose the same number of values. No
+  p-value is drawn when the groups have different numbers of rows to begin with.
+  Plots from which ggplot2 removes no values are not affected (#801).
+
 - `ggsummarystats()` now draws its summary table on the categories the plot
   was drawn on, so each column sits under the box it describes. The table
   trained its own x scale, so when the two orders differed the columns were
