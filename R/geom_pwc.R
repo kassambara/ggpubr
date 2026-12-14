@@ -417,6 +417,14 @@ StatPwc <- ggplot2::ggproto("StatPwc", ggplot2::Stat,
     params$method.args <- pwc_func$method.args
     return(params)
   },
+  setup_data = function(data, params) {
+    # The sign test is always paired
+    is.paired <- isTRUE(params$method.args$paired) || identical(params$method, rstatix::sign_test)
+    if (is.paired && is.null(params$method.args$id)) {
+      data <- .number_rows(data)
+    }
+    data
+  },
   compute_panel = function(self, data, scales, method, method.args, ref.group,
                            tip.length, stat.label, y.position, step.increase,
                            bracket.nudge.y, bracket.shorten, bracket.group.by,
@@ -425,7 +433,8 @@ StatPwc <- ggplot2::ggproto("StatPwc", ggplot2::Stat,
                            p.format.style, p.digits, p.leading.zero,
                            p.min.threshold, p.decimal.mark, pack = "none") {
     # Compute the statistical tests
-    df <- data %>% mutate(x = as.factor(.data$x))
+    test.data <- .restore_missing_rows(data)
+    df <- test.data %>% mutate(x = as.factor(.data$x))
     is.grouped.plots <- contains_multiple_grouping_vars(df)
     formula <- y ~ x
     grouping.var <- NULL
@@ -531,7 +540,7 @@ StatPwc <- ggplot2::ggproto("StatPwc", ggplot2::Stat,
         }
 
         # Retry using only grouped subsets with at least two comparison levels.
-        df_fallback <- data %>% mutate(x = as.factor(.data$x))
+        df_fallback <- test.data %>% mutate(x = as.factor(.data$x))
         requires_ref_level <- !is.null(ref.group.id) && !(ref.group.id %in% c("all", ".all."))
         ref_level <- if (requires_ref_level) as.character(ref.group.id) else NA_character_
         ref_level_label <- if (requires_ref_level && !is.null(ref.group)) {
