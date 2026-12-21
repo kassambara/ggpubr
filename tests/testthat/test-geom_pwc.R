@@ -518,3 +518,60 @@ test_that("geom_pwc all-NA fix leaves the fully-populated case unchanged (#575)"
   expect_equal(st$xmin, c(1, 1, 2))
   expect_equal(st$xmax, c(2, 3, 3))
 })
+
+test_that("geom_pwc compares each discrete x scale in free facets (#803)", {
+  dat <- mtcars %>%
+    dplyr::select(vs, am, mpg, cyl) %>%
+    tidyr::pivot_longer(cols = c(mpg, cyl)) %>%
+    dplyr::mutate(
+      vs = factor(vs, labels = c("V-shaped", "Straight")),
+      am = factor(am, labels = c("Automatic", "Manual"))
+    ) %>%
+    tidyr::pivot_longer(
+      cols = c(vs, am), names_to = "group_variable", values_to = "group_level"
+    )
+  expected <- dat %>%
+    dplyr::group_by(name, group_variable) %>%
+    rstatix::wilcox_test(value ~ group_level) %>%
+    dplyr::arrange(name, group_variable)
+
+  for (mapping in list(
+    ggplot2::aes(group_level, value, fill = group_level),
+    ggplot2::aes(group_level, value, colour = group_level)
+  )) {
+    p <- ggplot2::ggplot(dat, mapping) +
+      ggplot2::geom_boxplot() +
+      ggplot2::facet_grid(name ~ group_variable, scales = "free") +
+      geom_pwc()
+    expect_no_message(built <- ggplot2::ggplot_build(p))
+
+    comparisons <- built$data[[2]] %>%
+      dplyr::distinct(PANEL, p) %>%
+      dplyr::left_join(built$layout$layout, by = "PANEL") %>%
+      dplyr::arrange(name, group_variable)
+    expect_equal(comparisons$p, expected$p)
+  }
+})
+
+test_that("geom_pwc skips a facet with no comparisons within x levels", {
+  dat <- data.frame(
+    panel = rep(c("first", "second"), c(16, 8)),
+    x = factor(rep(c("A", "B", "C", "D"), c(8, 8, 4, 4))),
+    treatment = rep(c("control", "treated", "control", "treated", "extra", "other"), each = 4),
+    y = rep(1:8, times = 3)
+  )
+  for (mapping in list(
+    ggplot2::aes(x, y, fill = treatment),
+    ggplot2::aes(x, y, group = treatment),
+    ggplot2::aes(x, y, group = treatment, fill = x)
+  )) {
+    p <- ggplot2::ggplot(dat, mapping) +
+      ggplot2::geom_boxplot() +
+      ggplot2::facet_wrap(~panel, scales = "free_x") +
+      geom_pwc(group.by = "x.var")
+
+    expect_message(built <- ggplot2::ggplot_build(p), "skipped 2 grouped subset")
+    expect_equal(unique(as.integer(built$data[[2]]$PANEL)), 1L)
+    expect_equal(nrow(unique(built$data[[2]][c("xmin", "xmax")])), 2L)
+  }
+})
