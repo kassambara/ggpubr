@@ -182,6 +182,9 @@
 
 ## Bug fixes
 
+- `geom_pwc()` keeps pairwise comparisons in facets with free discrete x scales
+  when a mapped aesthetic, such as fill or colour, repeats the x categories (#803).
+
 ### Changes to default output
 
 - `ggsummarystats()` now draws its summary table on the categories the plot

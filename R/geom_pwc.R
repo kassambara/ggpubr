@@ -415,6 +415,21 @@ StatPwc <- ggplot2::ggproto("StatPwc", ggplot2::Stat,
     }
     params$method <- pwc_func$method
     params$method.args <- pwc_func$method.args
+
+    # Check the group IDs against the mapped discrete aesthetics across all
+    # panels. A separate group variable has its own IDs even if a single
+    # sparse panel happens to have one group at each x position.
+    mapped <- data[setdiff(names(data), c("x", "y", "group", "PANEL", "label"))]
+    discrete <- vapply(mapped, function(x) {
+      is.factor(x) || is.character(x) || is.logical(x)
+    }, logical(1)) | names(mapped) == "legend.var"
+    group.aes <- names(mapped)[discrete]
+    n.groups <- length(unique(data$group))
+    carries.group.ids <- vapply(group.aes, function(aes) {
+      length(unique(data[[aes]])) == n.groups &&
+        nrow(unique(data[c("group", aes)])) == n.groups
+    }, logical(1))
+    params$x.group.aes <- if (all(carries.group.ids)) group.aes else character()
     return(params)
   },
   compute_panel = function(self, data, scales, method, method.args, ref.group,
@@ -423,10 +438,19 @@ StatPwc <- ggplot2::ggproto("StatPwc", ggplot2::Stat,
                            p.adjust.method, p.adjust.by, p.adjust.n = NULL,
                            symnum.args, hide.ns, group.by, dodge, remove.bracket,
                            p.format.style, p.digits, p.leading.zero,
-                           p.min.threshold, p.decimal.mark, pack = "none") {
+                           p.min.threshold, p.decimal.mark, pack = "none",
+                           x.group.aes = character()) {
     # Compute the statistical tests
     df <- data %>% mutate(x = as.factor(.data$x))
     is.grouped.plots <- contains_multiple_grouping_vars(df)
+    if (is.grouped.plots && length(x.group.aes) > 0L &&
+        !is.null(scales$x) && scales$x$is_discrete()) {
+      # Free x scales use panel-local positions, whereas group IDs are global.
+      x.labels <- as.character(scales$x$get_limits()[as.integer(data$x)])
+      is.grouped.plots <- !all(vapply(data[x.group.aes], function(x) {
+        identical(as.character(x), x.labels)
+      }, logical(1)))
+    }
     formula <- y ~ x
     grouping.var <- NULL
     comparison.var <- "x"
